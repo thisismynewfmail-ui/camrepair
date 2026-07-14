@@ -1,0 +1,8 @@
+# Runtime dependencies for the Handycam converter.
+#
+# The GUI additionally needs Tkinter, which ships with most Python installs.
+# On Debian/Ubuntu install it with:  sudo apt install python3-tk
+numpy>=1.23
+opencv-python-headless>=4.6        # use opencv-python if you prefer; headless is lighter
+Pillow>=9.2
+imageio-ffmpeg>=0.4.9              # provides a bundled ffmpeg binary (no system install needed)

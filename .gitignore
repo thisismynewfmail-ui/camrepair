@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.eggs/
+.pytest_cache/
+.venv/
+venv/
+
+# Scratch / working files (not part of the project)
+scratch_test/
+scratch/
+
+# Rendered output
+*_handycam.mp4
+*_handycam.mpg
+
+# OS
+.DS_Store
+Thumbs.db

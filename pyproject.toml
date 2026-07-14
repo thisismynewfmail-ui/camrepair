@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "handycam"
+version = "1.0.0"
+description = "Give any video the look of a 2003 Sony DVD (Disc) Handycam."
+readme = "README.md"
+requires-python = ">=3.8"
+license = { text = "MIT" }
+authors = [{ name = "Handycam Studio" }]
+keywords = ["video", "vhs", "camcorder", "handycam", "retro", "vintage", "filter", "effects"]
+dependencies = [
+    "numpy>=1.23",
+    "opencv-python-headless>=4.6",
+    "Pillow>=9.2",
+    "imageio-ffmpeg>=0.4.9",
+]
+
+[project.scripts]
+handycam = "handycam.cli:main"
+
+[project.gui-scripts]
+handycam-studio = "handycam.gui:main"
+
+[tool.setuptools]
+packages = ["handycam"]
+
+[tool.setuptools.package-data]
+handycam = ["assets/fonts/*.ttf"]
