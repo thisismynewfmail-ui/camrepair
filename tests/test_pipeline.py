@@ -116,6 +116,54 @@ def test_aspect_modes():
         assert out.shape == (s.out_height, s.out_width, 3)
 
 
+def test_interlace_off_by_default():
+    # The reference frames are clean/progressive — the default must not comb.
+    s = presets.get_preset("Disc SP (Daylight)")
+    assert s.interlace is False
+
+
+def test_interlace_is_motion_adaptive():
+    """Static regions must NOT comb; only moving regions pick up field weave."""
+    from handycam.effects import apply_interlace
+    rng = np.random.default_rng(0)
+    img = rng.random((80, 80, 3)).astype(np.float32)
+    prev = img.copy()
+    prev[:, 40:, :] = rng.random((80, 40, 3)).astype(np.float32)  # motion on right
+    s = HandycamSettings(interlace=True, interlace_strength=0.8)
+    out = apply_interlace(img, prev, s)
+    static_change = np.abs(out[:, :40] - img[:, :40]).mean()
+    motion_change = np.abs(out[:, 40:] - img[:, 40:]).mean()
+    assert static_change < 1e-4, "static area must stay clean (no ghosting)"
+    assert motion_change > static_change * 10, "moving area should comb"
+
+
+def test_noise_stability_reduces_flicker():
+    """Higher noise_stability => less frame-to-frame change (less flicker)."""
+    frame = _sample_frame()
+
+    def temporal_change(stability):
+        s = presets.get_preset("Disc LP (Low Light)")
+        s.noise_stability = stability
+        a = process_frame(frame, s, frame_index=10).astype(int)
+        b = process_frame(frame, s, frame_index=11).astype(int)
+        return np.mean(np.abs(a - b))
+
+    boiling = temporal_change(0.0)
+    stable = temporal_change(0.9)
+    assert stable < boiling * 0.5, (boiling, stable)
+
+
+def test_output_is_progressive():
+    """The encoder must not request an interlaced stream (causes playback flicker)."""
+    from handycam.ffmpeg_io import build_encode_command
+    for codec in ("h264", "mpeg2"):
+        cmd = build_encode_command("out.mp4", "ffmpeg", 720, 480, 29.97, codec,
+                                   6_000_000, source_for_audio="in.mp4")
+        joined = " ".join(cmd)
+        assert "ilme" not in joined and "ildct" not in joined
+        assert "-tff" not in cmd and "-bff" not in cmd
+
+
 def _run_all():
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     failures = 0

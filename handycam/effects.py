@@ -283,7 +283,22 @@ def apply_noise(img: np.ndarray, s: HandycamSettings, frame_index: int = 0) -> n
         return img
 
     h, w = img.shape[:2]
-    rng = np.random.default_rng(s.noise_seed + frame_index * 2654435761 % (2**32))
+    base_seed = int(s.noise_seed) & 0x7FFFFFFF
+    # Two generators: one FIXED across all frames (fixed-pattern noise) and one
+    # that changes every frame (temporal shot noise). Blending them keeps the
+    # grain texture while limiting how much it flickers frame-to-frame.
+    rng_fixed = np.random.default_rng(base_seed)
+    rng_temp = np.random.default_rng((base_seed + frame_index * 2654435761) % (2**32))
+
+    stab = float(np.clip(s.noise_stability, 0.0, 1.0))
+    # Normalize so the per-frame spatial amount stays constant regardless of the
+    # fixed/temporal mix (otherwise raising stability would also dim the grain).
+    norm = float(np.sqrt(stab * stab + (1.0 - stab) ** 2)) or 1.0
+
+    def _mixed(shape):
+        nf = rng_fixed.standard_normal(shape).astype(np.float32)
+        nt = rng_temp.standard_normal(shape).astype(np.float32)
+        return (stab * nf + (1.0 - stab) * nt) / norm
 
     luma = luminance(img)
     # Gain map: dark pixels get much more noise; bright pixels stay clean.
@@ -293,14 +308,13 @@ def apply_noise(img: np.ndarray, s: HandycamSettings, frame_index: int = 0) -> n
     out = img
 
     if luma_n > 0.01:
-        n = rng.standard_normal((h, w, 1)).astype(np.float32)
-        n = n * (0.045 * luma_n) * gain
+        n = _mixed((h, w, 1)) * (0.045 * luma_n) * gain
         out = out + n
 
     if chroma_n > 0.01:
         # Colored speckle: independent per-channel noise, slightly clumped so it
         # reads as blotches rather than fine grain (like real chroma noise).
-        cn = rng.standard_normal((h, w, 3)).astype(np.float32)
+        cn = _mixed((h, w, 3))
         # low-pass a touch to clump it
         cn = cv2.GaussianBlur(cn, (0, 0), sigmaX=0.7, sigmaY=0.7)
         cn = cn * (0.09 * chroma_n) * gain
@@ -335,15 +349,29 @@ def apply_vignette(img: np.ndarray, s: HandycamSettings) -> np.ndarray:
 
 def apply_interlace(img: np.ndarray, prev: np.ndarray | None,
                     s: HandycamSettings) -> np.ndarray:
-    """Weave two temporal fields: even lines from this frame, odd from the last.
+    """Motion-adaptive field combing.
 
-    Where there's motion the two fields disagree and you get the classic comb
-    teeth on horizontal edges.  With no previous frame it's a no-op.
+    A naive weave (replace every odd line with the previous frame) combs the
+    *entire* picture whenever the camera moves, which reads as heavy ghosting /
+    "stacked frames".  Instead we only blend the previous field into the odd
+    lines *where the image is actually moving*, and only partially — so static
+    scenes stay clean (like the reference stills) while motion picks up subtle,
+    realistic comb teeth on horizontal edges.
     """
     if not s.interlace or prev is None:
         return img
+    strength = float(np.clip(s.interlace_strength, 0.0, 1.0))
+    if strength <= 0.01:
+        return img
+
+    # Per-pixel motion between the two moments (0 static .. 1 lots of motion).
+    motion = np.abs(img - prev).mean(axis=2)
+    motion = np.clip((motion - 0.02) / 0.18, 0.0, 1.0)[..., None]
+
     out = img.copy()
-    out[1::2, :, :] = prev[1::2, :, :]
+    odd = slice(1, None, 2)
+    w = motion[odd] * strength
+    out[odd] = img[odd] * (1.0 - w) + prev[odd] * w
     return out
 
 

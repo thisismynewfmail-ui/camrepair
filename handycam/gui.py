@@ -301,8 +301,10 @@ class HandycamApp:
         SliderRow(f, "Luma grain", "luma_noise", 0, 1, self)
         SliderRow(f, "Chroma speckle", "chroma_noise", 0, 1, self)
         SliderRow(f, "Low-light gain", "lowlight_gain", 0, 1, self)
+        SliderRow(f, "Temporal stability (less flicker)", "noise_stability", 0, 1, self)
         ttk.Label(f, text="Low-light gain ramps noise up in the shadows —\n"
-                          "the signature dim-room camcorder look.",
+                          "the signature dim-room camcorder look.\n"
+                          "Raise stability if the grain flickers too much.",
                   style="Muted.TLabel", justify="left").pack(
             anchor="w", padx=10, pady=(10, 0))
 
@@ -341,7 +343,12 @@ class HandycamApp:
             ["pillarbox (bars)", "crop (fill)", "stretch (distort)"],
             "pillarbox (bars)", self._on_aspect)
 
-        self._add_check(f, "Interlace (field combing on motion)", "interlace")
+        self._add_check(f, "Interlace (subtle comb on motion only)", "interlace")
+        SliderRow(f, "Interlace strength", "interlace_strength", 0, 1, self)
+        ttk.Label(f, text="Off by default — the reference look is progressive.\n"
+                          "When on, only moving areas comb (no full-frame ghosting).",
+                  style="Muted.TLabel", justify="left").pack(
+            anchor="w", padx=10, pady=(8, 0))
 
     def _build_tab_osd(self, nb):
         f = self._tab(nb, "OSD")

@@ -47,7 +47,11 @@ class HandycamSettings:
     #   "stretch"   : distort to fill (the classic "everyone looks wide" look)
     aspect_mode: str = "pillarbox"
     force_43: bool = True          # constrain the picture area to 4:3
-    interlace: bool = True         # simulate interlaced field combing on motion
+    # Interlacing is OFF by default: the reference frames are clean/progressive,
+    # and full-frame field weaving causes heavy comb ghosting on motion. When
+    # enabled it is now motion-adaptive and gentle (see interlace_strength).
+    interlace: bool = False        # simulate interlaced field combing on motion
+    interlace_strength: float = 0.5  # 0..1, only affects moving areas
     # Container/codec of the export.
     #   "mpeg2" : authentic DVD-Handycam .mpg (MPEG-2)
     #   "h264"  : modern .mp4 (still gets the look from the effects)
@@ -80,6 +84,10 @@ class HandycamSettings:
     luma_noise: float = 0.20       # monochrome grain (0..1)
     chroma_noise: float = 0.45     # colored speckle, strongest in shadow (0..1)
     lowlight_gain: float = 0.70    # how hard noise ramps up in dark areas (0..1)
+    # Fraction of the grain that is fixed-pattern (identical every frame) vs
+    # temporal (regenerated each frame). Real CCDs have both; a higher value
+    # keeps the grainy texture while greatly reducing frame-to-frame flicker.
+    noise_stability: float = 0.6   # 0 = boils every frame, 1 = frozen grain
     noise_seed: int = 1729         # deterministic base seed; animated per frame
 
     # ---- On-screen display (character generator) --------------------------- #

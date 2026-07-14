@@ -25,9 +25,9 @@ signal path, then encodes the result at a period‑appropriate bitrate:
 | Color | Warm white balance, lifted "milky" blacks, magenta shadow tint, reduced dynamic range | CCD color science + tape/disc grade |
 | Detail | Unsharp‑mask **halos** | Sony's aggressive in‑camera edge enhancement |
 | Bloom | Highlights glow and bleed | Small sensor blooming |
-| Noise | Luma grain + **chroma speckle that ramps up in the shadows** | The signature low‑light "gain‑up" CCD noise |
+| Noise | Luma grain + **chroma speckle that ramps up in the shadows**, split into fixed‑pattern + temporal so it doesn't strobe | The signature low‑light "gain‑up" CCD noise |
 | Vignette | Corner darkening | Lens falloff |
-| Interlace | Field combing on motion | Interlaced 480i recording |
+| Interlace *(optional, off)* | Motion‑adaptive field combing — only moving areas comb | Interlaced 480i recording |
 | Encode | MPEG‑2 (or H.264) at HQ/SP/LP bitrates | DVD‑disc compression blocking |
 | OSD | `● REC`, timecode, battery, `SP`/`LP` tag, date stamp | The viewfinder character generator |
 
@@ -123,5 +123,10 @@ tests/                  # pipeline smoke tests
   also selectable.
 * MPEG‑2 output (`.mpg`) is the most authentic (real disc blocking); H.264
   `.mp4` is more compatible and still carries the look from the effects.
+  Output is always a **progressive** stream so it plays back clean everywhere.
+* **Interlacing is off by default** to match the clean reference frames. When
+  enabled it's motion‑adaptive (only moving areas comb) — no full‑frame
+  ghosting. If the shadow grain ever "boils" too much, raise **Temporal
+  stability** on the Noise tab (`--noise-stability` on the CLI).
 * This is a **parody / homage** for creative use. It is not affiliated with,
   endorsed by, or connected to Sony. "Handycam" is a trademark of its owner.

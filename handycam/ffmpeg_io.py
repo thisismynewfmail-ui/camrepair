@@ -195,6 +195,60 @@ def read_single_frame(path: str, ffmpeg_path: str, width: int, height: int,
     return None
 
 
+def build_encode_command(out_path: str, ffmpeg_path: str, width: int, height: int,
+                         fps: float, codec: str, bitrate: int,
+                         source_for_audio: Optional[str] = None,
+                         camcorder_mic: bool = False) -> list:
+    """Build the ffmpeg command line for encoding processed frames.
+
+    Kept separate from :class:`FrameWriter` so the resulting arguments can be
+    inspected/tested without spawning a process.
+
+    The output is always a *progressive* stream — we deliberately never pass
+    interlaced encoder flags. The optional field-combing "look" is baked into
+    the pixels; asking the encoder for an interlaced stream on top of that made
+    players show combing and flicker on playback.
+    """
+    cmd = [ffmpeg_path, "-loglevel", "error", "-y",
+           "-f", "rawvideo", "-pix_fmt", "rgb24",
+           "-s", f"{width}x{height}", "-r", f"{fps:.5f}", "-i", "-"]
+
+    audio_args = ["-an"]
+    if source_for_audio:
+        cmd += ["-i", source_for_audio]
+        if camcorder_mic:
+            # Built-in mono electret mic: band-limit, compress (AGC), lift level.
+            audio_args = [
+                "-filter_complex",
+                "[1:a]highpass=f=180,lowpass=f=7000,"
+                "acompressor=threshold=-18dB:ratio=4:attack=20:release=250,"
+                "volume=1.2[a]",
+                "-map", "0:v", "-map", "[a]",
+                "-c:a", "aac", "-b:a", "96k", "-ac", "1",
+            ]
+        else:
+            audio_args = ["-map", "0:v", "-map", "1:a?",
+                          "-c:a", "aac", "-b:a", "128k"]
+
+    if codec == "mpeg2":
+        vargs = ["-c:v", "mpeg2video",
+                 "-b:v", str(bitrate), "-maxrate", str(int(bitrate * 1.2)),
+                 "-bufsize", str(bitrate),
+                 "-pix_fmt", "yuv420p"]
+        if source_for_audio and not camcorder_mic:
+            audio_args = ["-map", "0:v", "-map", "1:a?",
+                          "-c:a", "mp2", "-b:a", "224k"]
+        elif source_for_audio and camcorder_mic:
+            audio_args[audio_args.index("aac")] = "mp2"
+    else:  # h264
+        # Map the disc bitrate onto a comparable CRF band so LP looks worse.
+        crf = {9_000_000: 20, 6_000_000: 24, 3_000_000: 30}.get(bitrate, 24)
+        vargs = ["-c:v", "libx264", "-preset", "medium",
+                 "-crf", str(crf), "-pix_fmt", "yuv420p"]
+
+    return cmd + vargs + audio_args + [out_path]
+
+
 class FrameWriter:
     """Encode a stream of RGB frames, muxing audio from the source file.
 
@@ -206,57 +260,16 @@ class FrameWriter:
     def __init__(self, out_path: str, ffmpeg_path: str, width: int, height: int,
                  fps: float, codec: str, bitrate: int,
                  source_for_audio: Optional[str] = None,
-                 interlace: bool = True,
+                 interlace: bool = False,
                  camcorder_mic: bool = False):
         self.width = width
         self.height = height
         self.frame_bytes = width * height * 3
 
-        cmd = [ffmpeg_path, "-loglevel", "error", "-y",
-               "-f", "rawvideo", "-pix_fmt", "rgb24",
-               "-s", f"{width}x{height}", "-r", f"{fps:.5f}", "-i", "-"]
-
-        audio_args = ["-an"]
-        if source_for_audio:
-            cmd += ["-i", source_for_audio]
-            if camcorder_mic:
-                # Built-in mono electret mic: band-limit, add faint hiss, AGC.
-                audio_args = [
-                    "-filter_complex",
-                    "[1:a]highpass=f=180,lowpass=f=7000,"
-                    "acompressor=threshold=-18dB:ratio=4:attack=20:release=250,"
-                    "volume=1.2[a]",
-                    "-map", "0:v", "-map", "[a]",
-                    "-c:a", "aac", "-b:a", "96k", "-ac", "1",
-                ]
-            else:
-                audio_args = ["-map", "0:v", "-map", "1:a?",
-                              "-c:a", "aac", "-b:a", "128k"]
-
-        if codec == "mpeg2":
-            vargs = ["-c:v", "mpeg2video",
-                     "-b:v", str(bitrate), "-maxrate", str(int(bitrate * 1.2)),
-                     "-bufsize", str(bitrate),
-                     "-pix_fmt", "yuv420p"]
-            if source_for_audio and not camcorder_mic:
-                audio_args = ["-map", "0:v", "-map", "1:a?",
-                              "-c:a", "mp2", "-b:a", "224k"]
-            elif source_for_audio and camcorder_mic:
-                audio_args[audio_args.index("aac")] = "mp2"
-        else:  # h264
-            # Map the disc bitrate onto a comparable CRF band so LP looks worse.
-            crf = {9_000_000: 20, 6_000_000: 24, 3_000_000: 30}.get(bitrate, 24)
-            vargs = ["-c:v", "libx264", "-preset", "medium",
-                     "-crf", str(crf), "-pix_fmt", "yuv420p"]
-
-        if interlace:
-            vargs += ["-flags", "+ilme+ildct"]
-
-        cmd += vargs + audio_args
-        cmd += [out_path]
-
-        self.cmd = cmd
-        self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE,
+        self.cmd = build_encode_command(
+            out_path, ffmpeg_path, width, height, fps, codec, bitrate,
+            source_for_audio=source_for_audio, camcorder_mic=camcorder_mic)
+        self.proc = subprocess.Popen(self.cmd, stdin=subprocess.PIPE,
                                      stderr=subprocess.PIPE)
 
     def write(self, frame_u8: np.ndarray) -> None:

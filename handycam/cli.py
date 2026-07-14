@@ -46,6 +46,10 @@ def _add_effect_overrides(p: argparse.ArgumentParser) -> None:
     g.add_argument("--luma-noise", dest="luma_noise", type=float, metavar="0..1")
     g.add_argument("--chroma-noise", dest="chroma_noise", type=float, metavar="0..1")
     g.add_argument("--lowlight-gain", dest="lowlight_gain", type=float, metavar="0..1")
+    g.add_argument("--noise-stability", dest="noise_stability", type=float,
+                   metavar="0..1", help="higher = less frame-to-frame flicker")
+    g.add_argument("--interlace-strength", dest="interlace_strength", type=float,
+                   metavar="0..1")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -70,7 +74,10 @@ def build_parser() -> argparse.ArgumentParser:
     fmt.add_argument("--size", metavar="WxH", help="output size, e.g. 720x480")
     fmt.add_argument("--aspect", choices=["pillarbox", "crop", "stretch"],
                      dest="aspect_mode", help="how to fit non-4:3 sources")
-    fmt.add_argument("--no-interlace", action="store_true", help="disable field combing")
+    fmt.add_argument("--interlace", action="store_true",
+                     help="enable subtle motion-adaptive field combing (off by default)")
+    fmt.add_argument("--no-interlace", action="store_true",
+                     help=argparse.SUPPRESS)  # back-compat no-op (already default)
     fmt.add_argument("--no-audio", action="store_true", help="drop the audio track")
     fmt.add_argument("--camcorder-mic", action="store_true",
                      help="band-limit the audio like a built-in mic")
@@ -108,6 +115,7 @@ def _apply_args_to_settings(args, s: HandycamSettings) -> HandycamSettings:
     if args.codec: s.codec = args.codec
     if args.record_mode: s.record_mode = args.record_mode
     if args.aspect_mode: s.aspect_mode = args.aspect_mode
+    if args.interlace: s.interlace = True
     if args.no_interlace: s.interlace = False
     if args.no_audio: s.process_audio = False
     if args.camcorder_mic: s.camcorder_mic = True
@@ -122,7 +130,8 @@ def _apply_args_to_settings(args, s: HandycamSettings) -> HandycamSettings:
     # generic per-effect overrides
     for field in ("softness", "sharpen", "resolution_loss", "chroma_aberration",
                   "bloom", "vignette", "warmth", "tint", "saturation", "contrast",
-                  "luma_noise", "chroma_noise", "lowlight_gain"):
+                  "luma_noise", "chroma_noise", "lowlight_gain",
+                  "noise_stability", "interlace_strength"):
         val = getattr(args, field, None)
         if val is not None:
             setattr(s, field, val)
